@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AirLink • Local transfer</title>
+<style>
+*{box-sizing:border-box}body{margin:9vh auto;padding:0 20px;max-width:680px;background:#101820;color:#f4fbff;font:16px system-ui}
+header,a{display:flex;align-items:center;justify-content:space-between;gap:14px}
+b{font-size:22px}small,p{color:#a4b8c5}header small{color:#68ebbf}
+h1{font-size:clamp(34px,7vw,54px);letter-spacing:-2px;margin:50px 0 8px}
+label{display:block;padding:42px 12px;text-align:center;background:#19332f;border:2px dashed #438876;border-radius:20px;cursor:pointer;margin-top:30px}
+strong{display:inline-block;padding:13px 24px;border-radius:30px;background:#73f0c4;color:#102720}
+a{padding:18px 0;border-bottom:1px solid #31404c;color:white;text-decoration:none;overflow-wrap:anywhere}
+a small{white-space:nowrap;color:#73f0c4}h2{font-size:18px;margin-top:36px}progress{width:100%;accent-color:#73f0c4}
+details,article{padding:20px;background:#1b2835;border-radius:18px;margin:18px 0}summary{cursor:pointer}button,select{background:#73f0c4;border:0;border-radius:10px;padding:12px;font-weight:bold;margin:4px 0}button:disabled{opacity:.5}img{display:block;margin:14px auto;width:min(240px,100%)}article{overflow-wrap:anywhere}input{max-width:100%}
+</style>
+<header><b>↗ AirLink</b><small id="state">Connecting…</small></header>
+<h1>Share over Wi-Fi.</h1>
+<details><summary>Pair a phone via QR</summary><p>Select the laptop’s Wi-Fi address and scan with your camera.</p><select id="ip"></select><img id="qr" alt="Room QR"></details>
+<article><b>Direct send</b><p id="mine"></p>
+<select id="peers"></select><p>WebRTC encrypted channel · up to 200 MiB. Check the device ID before sending.</p>
+<input type="file" id="send" disabled><button hidden id="pause">Pause</button>
+<p role="status" id="status"></p><div id="inbox"></div></article>
+<h2>Shared room · unencrypted</h2>
+<p>Anyone with this room link can send and download files.</p>
+<label id="drop"><strong>＋ Choose files</strong><input hidden multiple type="file" id="picker"><p>or drop here · 200 MiB per file</p></label>
+<progress hidden id="bar" max="1"></progress><p role="status" id="message"></p>
+<h2>Shared files</h2><section id="list"></section>
+<script>
+const el=id=>document.getElementById(id)
+async function refresh(){
+  try {
+    const response=await fetch('files')
+    const files=await response.json()
+    el('state').textContent='● Connected'
+    el('list').replaceChildren(...files.reverse().map(file=>{
+      const link=document.createElement('a'), size=document.createElement('small')
+      link.href=file.id
+      link.download=file.name
+      link.textContent=file.name
+      size.textContent=(file.size/1048576).toFixed(2)+' MiB ↓'
+      link.append(size)
+      return link
+    }))
+    if(!files.length) el('list').textContent='Files from either device will appear here.'
+  } catch {el('state').textContent='Disconnected'}
+}
+let queue=Promise.resolve()
+function enqueue(files){
+  for(const file of files) queue=queue.then(()=>new Promise(done=>{
+    const xhr=new XMLHttpRequest(), bar=el('bar')
+    el('message').textContent='Sending '+file.name
+    bar.hidden=false
+    bar.value=0
+    xhr.open('POST','upload')
+    xhr.setRequestHeader('X-Name',encodeURIComponent(file.name))
+    xhr.upload.onprogress=e=>{if(e.lengthComputable) bar.value=e.loaded/e.total}
+    xhr.onloadend=()=>{
+      bar.hidden=true
+      el('message').textContent=(xhr.status===201?'Sent ':xhr.status===413?'File or room limit reached for ':'Failed to send ')+file.name
+      refresh()
+      done()
+    }
+    xhr.send(file)
+  }))
+}
+el('picker').onchange=e=>{enqueue(e.target.files);e.target.value=''}
+el('drop').ondragover=e=>e.preventDefault()
+el('drop').ondrop=e=>{e.preventDefault();enqueue(e.dataTransfer.files)}
+refresh()
+setInterval(refresh,3000)
+</script><script src="direct.js"></script></html>
